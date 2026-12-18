@@ -18,7 +18,7 @@ export default defineConfig({
         short_name: 'LifeSync AI',
         description:
           'Free everyday assistant for health guidance, learning plans, civic tracking, explainable scam detection, and emergency preparedness.',
-        theme_color: '#6366f1',
+        theme_color: '#6265ef',
         background_color: '#f8fafc',
         display: 'standalone',
         orientation: 'portrait-primary',

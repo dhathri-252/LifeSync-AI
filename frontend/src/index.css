@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #6366f1;
+  --color-primary: #6265ef;
   --color-primary-dark: #4f46e5;
   --color-secondary: #8b5cf6;
   --color-accent: #ec4899;
@@ -38,8 +38,8 @@
 }
 
 :root.dark.high-contrast {
-  --color-primary: #818cf8;
-  --color-primary-dark: #a5b4fc;
+  --color-primary: #6265ef;
+  --color-primary-dark: #4338ca;
   --color-background: #000000;
   --color-card: #09090b;
   --color-text: #ffffff;
