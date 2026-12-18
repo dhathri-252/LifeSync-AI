@@ -127,10 +127,6 @@ export default function LoginPage() {
 
           <div className="text-center text-xs text-muted space-y-1 pt-2">
             <p>
-              Demo account: <code className="text-text-h">demo@lifesync.ai</code> /{' '}
-              <code className="text-text-h">LifeSyncDemo123!</code>
-            </p>
-            <p>
               New to LifeSync AI?{' '}
               <Link to="/register" className="text-primary font-semibold hover:underline">
                 Create a free account

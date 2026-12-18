@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_optional_user
+from app.api.deps import get_current_user, get_optional_user
 from app.core.database import get_db
 from app.models.complaint import Complaint
 from app.models.user import User
@@ -100,11 +100,16 @@ def get_complaint(complaint_id: int, db: Session = Depends(get_db)):
 def patch_complaint_status(
     complaint_id: int,
     payload: ComplaintStatusUpdate,
-    current_user: Optional[User] = Depends(get_optional_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Advance complaint status and append an audit update."""
-    actor = current_user.full_name if current_user else "Community Moderator"
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Community status updates require an administrator account.",
+        )
+    actor = current_user.full_name
     return update_complaint_status(db, complaint_id, payload, actor_name=actor)
 
 

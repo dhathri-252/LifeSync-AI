@@ -86,7 +86,7 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 API docs are available at `http://localhost:8000/docs`.
-A seeded demo account is created automatically on first startup:
+A local-development demo account is seeded only outside production:
 - Email: `demo@lifesync.ai`
 - Password: `LifeSyncDemo123!`
 
@@ -121,6 +121,13 @@ npm run build
 - [System Architecture](docs/SYSTEM_ARCHITECTURE.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [User Guide](docs/USER_GUIDE.md)
+- [Free Public Deployment Guide (Neon + Render)](docs/DEPLOYMENT.md)
+- [Privacy Policy](docs/PRIVACY_POLICY.md)
+- [Terms of Service](docs/TERMS_OF_SERVICE.md)
+- [Health and Emergency Disclaimer](docs/HEALTH_AND_EMERGENCY_DISCLAIMER.md)
+- [Accessibility Statement](docs/ACCESSIBILITY.md)
+- [Backup and Recovery](docs/BACKUP_AND_RECOVERY.md)
+- [Android Release and Signing](docs/ANDROID_RELEASE.md)
 
 ## License
 

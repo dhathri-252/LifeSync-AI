@@ -1,9 +1,12 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from app.api.router import api_router
 from app.core.config import settings
+from app.core.database import check_database_connection, get_db
 from app.database.init_db import init_db
 
 
@@ -33,10 +36,22 @@ app.include_router(api_router, prefix="/api")
 
 
 @app.get("/health", tags=["System"])
-def health_check():
-    """Service liveness endpoint."""
+def health_check(db: Session = Depends(get_db)):
+    """Service and database liveness/readiness endpoint."""
+    db_ok = check_database_connection(db)
+    if not db_ok:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "degraded",
+                "app": settings.APP_NAME,
+                "version": settings.APP_VERSION,
+                "database": "unavailable",
+            },
+        )
     return {
         "status": "ok",
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
+        "database": "connected",
     }

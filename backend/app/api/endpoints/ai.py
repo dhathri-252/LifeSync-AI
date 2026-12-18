@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.ai.assistant import get_assistant_reply
-from app.api.deps import get_optional_user
+from app.api.deps import get_current_user, get_optional_user
 from app.core.database import get_db
 from app.models.feedback import AIChatMessage
 from app.models.user import User
@@ -36,13 +36,15 @@ async def chat_with_assistant(
     """Send a message to the AI everyday assistant and persist conversation turns when permitted."""
     response = await get_assistant_reply(payload.message, session_id=payload.session_id)
 
-    save_history = True
-    if current_user and current_user.profile:
-        save_history = current_user.profile.privacy_save_history
+    save_history = bool(
+        current_user
+        and current_user.profile
+        and current_user.profile.privacy_save_history
+    )
 
     if save_history:
         user_msg = AIChatMessage(
-            user_id=current_user.id if current_user else None,
+            user_id=current_user.id,
             session_id=payload.session_id,
             role="user",
             content=payload.message.strip(),
@@ -51,7 +53,7 @@ async def chat_with_assistant(
             suggested_actions_json="[]",
         )
         assistant_msg = AIChatMessage(
-            user_id=current_user.id if current_user else None,
+            user_id=current_user.id,
             session_id=payload.session_id,
             role="assistant",
             content=response.reply,
@@ -69,15 +71,14 @@ async def chat_with_assistant(
 @router.get("/history", response_model=List[AIChatHistoryItem])
 def get_chat_history(
     session_id: str = Query(default="default"),
-    current_user: Optional[User] = Depends(get_optional_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Fetch stored AI conversation history for the user/session."""
-    query = db.query(AIChatMessage).filter(AIChatMessage.session_id == session_id)
-    if current_user:
-        query = query.filter(AIChatMessage.user_id == current_user.id)
-    else:
-        query = query.filter(AIChatMessage.user_id.is_(None))
+    query = db.query(AIChatMessage).filter(
+        AIChatMessage.session_id == session_id,
+        AIChatMessage.user_id == current_user.id,
+    )
 
     messages = query.order_by(AIChatMessage.created_at.asc()).limit(50).all()
     items: List[AIChatHistoryItem] = []
@@ -100,15 +101,14 @@ def get_chat_history(
 @router.delete("/history")
 def clear_chat_history(
     session_id: str = Query(default="default"),
-    current_user: Optional[User] = Depends(get_optional_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Clear stored AI messages for the specified session."""
-    query = db.query(AIChatMessage).filter(AIChatMessage.session_id == session_id)
-    if current_user:
-        query = query.filter(AIChatMessage.user_id == current_user.id)
-    else:
-        query = query.filter(AIChatMessage.user_id.is_(None))
+    query = db.query(AIChatMessage).filter(
+        AIChatMessage.session_id == session_id,
+        AIChatMessage.user_id == current_user.id,
+    )
     deleted = query.delete()
     db.commit()
     return {"cleared": deleted}

@@ -1,7 +1,30 @@
-import os
 from functools import lru_cache
 from typing import List
+from urllib.parse import parse_qs, urlparse
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_FALLBACK_SECRET = "lifesync-dev-only-secret-key-do-not-use-in-production-9f8e7d6c5b4a"
+PLACEHOLDER_SECRETS = {
+    "",
+    DEV_FALLBACK_SECRET,
+    "change-me-to-a-long-random-secret-key-in-production",
+    "secret",
+    "changeme",
+}
+
+
+def normalize_database_url(url: str) -> str:
+    """
+    Normalize PostgreSQL URLs (Neon / Render) for SQLAlchemy + psycopg v3,
+    while preserving SQLite URLs for local development and tests.
+    """
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://"):]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://"):]
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -10,15 +33,12 @@ class Settings(BaseSettings):
     APP_NAME: str = "LifeSync AI"
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
-    DEBUG: bool = True
+    DEBUG: bool = False
 
     DATABASE_URL: str = "sqlite:///./lifesync.db"
 
-    # Dev fallback; production deployments must set SECRET_KEY via environment.
-    SECRET_KEY: str = os.getenv(
-        "SECRET_KEY",
-        "lifesync-dev-only-secret-key-do-not-use-in-production-9f8e7d6c5b4a",
-    )
+    # Override SECRET_KEY via environment variable in production deployments.
+    SECRET_KEY: str = DEV_FALLBACK_SECRET
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
@@ -34,9 +54,64 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        env = self.ENVIRONMENT.strip().lower()
+        if env == "production":
+            if self.SECRET_KEY.strip() in PLACEHOLDER_SECRETS or len(self.SECRET_KEY.strip()) < 32:
+                raise ValueError(
+                    "In production (ENVIRONMENT=production), SECRET_KEY must be set to a "
+                    "random string of at least 32 characters."
+                )
+            if self.DEBUG:
+                raise ValueError("In production, DEBUG must be false.")
+
+            database_url = self.DATABASE_URL.strip()
+            parsed_database = urlparse(database_url)
+            if parsed_database.scheme not in ("postgresql", "postgresql+psycopg"):
+                raise ValueError(
+                    "In production, DATABASE_URL must use PostgreSQL (Neon is recommended)."
+                )
+            ssl_mode = parse_qs(parsed_database.query).get("sslmode", [""])[0].lower()
+            if ssl_mode not in ("require", "verify-full"):
+                raise ValueError(
+                    "In production, DATABASE_URL must include sslmode=require or sslmode=verify-full."
+                )
+
+            origins = self.cors_origins_list
+            if not origins:
+                raise ValueError("In production, CORS_ORIGINS must include the public frontend origin.")
+            for origin in origins:
+                parsed_origin = urlparse(origin)
+                if (
+                    parsed_origin.scheme != "https"
+                    or not parsed_origin.netloc
+                    or parsed_origin.path
+                    or parsed_origin.params
+                    or parsed_origin.query
+                    or parsed_origin.fragment
+                ):
+                    raise ValueError(
+                        "In production, CORS_ORIGINS entries must be HTTPS origins without paths."
+                    )
+        return self
+
+    @property
+    def normalized_database_url(self) -> str:
+        return normalize_database_url(self.DATABASE_URL)
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.normalized_database_url.startswith("sqlite")
+
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        origins: List[str] = []
+        for origin in self.CORS_ORIGINS.split(","):
+            cleaned = origin.strip().rstrip("/")
+            if cleaned:
+                origins.append(cleaned)
+        return origins
 
 
 @lru_cache

@@ -111,6 +111,59 @@ class TestAuthAndProfile(unittest.TestCase):
         act = self.client.get("/api/users/activity", headers=headers)
         self.assertEqual(act.status_code, 200)
 
+    def test_private_saved_resources_are_isolated_between_users(self):
+        first = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "First User",
+                "email": "first@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        second = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Second User",
+                "email": "second@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+        second_headers = {"Authorization": f"Bearer {second.json()['access_token']}"}
+
+        created = self.client.post(
+            "/api/users/saved",
+            headers=first_headers,
+            json={
+                "module": "health",
+                "resource_id": "private-health-guide",
+                "title": "Private Health Guide",
+                "summary": "Only the first account should see this.",
+            },
+        )
+        self.assertEqual(created.status_code, 201)
+
+        second_list = self.client.get("/api/users/saved", headers=second_headers)
+        self.assertEqual(second_list.status_code, 200)
+        self.assertEqual(second_list.json(), [])
+
+        forbidden_delete = self.client.delete(
+            f"/api/users/saved/{created.json()['id']}",
+            headers=second_headers,
+        )
+        self.assertEqual(forbidden_delete.status_code, 404)
+
+    def test_registration_rejects_passwords_over_bcrypt_limit(self):
+        response = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Long Password User",
+                "email": "long-password@example.com",
+                "password": "A" * 73,
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

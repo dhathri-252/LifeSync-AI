@@ -8,18 +8,20 @@ from app.models.profile import UserProfile
 from app.models.user import User
 
 
-def seed_database(db: Session) -> None:
+def seed_database(db: Session, seed_demo_user: bool = True) -> None:
     """Seed initial demo user and realistic community complaints idempotently."""
     demo_email = "demo@lifesync.ai"
-    demo_user = db.query(User).filter(User.email == demo_email).first()
-    if not demo_user:
+    demo_user = None
+    if seed_demo_user:
+        demo_user = db.query(User).filter(User.email == demo_email).first()
+    if seed_demo_user and not demo_user:
         demo_user = User(
             email=demo_email,
             full_name="Alex Rivera",
             hashed_password=hash_password("LifeSyncDemo123!"),
             is_active=True,
             is_guest=False,
-            role="member",
+            role="admin",
         )
         db.add(demo_user)
         db.flush()
@@ -48,7 +50,7 @@ def seed_database(db: Session) -> None:
         sample_complaints = [
             {
                 "tracking_code": "LS-2026-1001",
-                "user_id": demo_user.id,
+                "user_id": demo_user.id if demo_user else None,
                 "reporter_name": "Alex Rivera",
                 "title": "Streetlight outage near Oak Avenue crosswalk",
                 "description": (
@@ -76,7 +78,7 @@ def seed_database(db: Session) -> None:
             },
             {
                 "tracking_code": "LS-2026-1002",
-                "user_id": demo_user.id,
+                "user_id": demo_user.id if demo_user else None,
                 "reporter_name": "Priya Nair",
                 "title": "Overflowing recycling bins at Central Park entrance",
                 "description": (

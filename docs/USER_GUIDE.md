@@ -4,7 +4,7 @@
 
 1. **Explore Immediately or Sign In**:
    - Click **Continue as Guest** on the Dashboard or Login page to try personalized features immediately.
-   - Or **Register** a permanent account (or sign in with the seeded demo account `demo@lifesync.ai` / `LifeSyncDemo123!`).
+   - Or **Register** a permanent account.
 
 2. **Dashboard & Global Search**:
    - Use the top search bar on `/dashboard` to search across Health guides, clinics, Education topics, Community reports, Safety tools, and Emergency numbers.

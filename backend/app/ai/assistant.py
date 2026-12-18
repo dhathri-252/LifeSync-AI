@@ -1,7 +1,11 @@
+import logging
+
 import httpx
 from app.ai.fallback import generate_local_reply
 from app.core.config import settings
 from app.schemas.ai import AIChatResponse, SuggestedAction
+
+logger = logging.getLogger(__name__)
 
 
 async def get_assistant_reply(message: str, session_id: str = "default") -> AIChatResponse:
@@ -55,6 +59,6 @@ async def get_assistant_reply(message: str, session_id: str = "default") -> AICh
                         session_id=session_id,
                     )
     except Exception:
-        pass
+        logger.exception("External AI request failed; using the local fallback.")
 
     return local_response

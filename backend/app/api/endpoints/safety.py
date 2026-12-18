@@ -23,9 +23,11 @@ def analyze_scam(
     """Analyze suspicious SMS, email, or URL with explainable scam indicators."""
     result = analyze_scam_content(payload.check_type, payload.content, payload.sender)
 
-    save_history = True
-    if current_user and current_user.profile:
-        save_history = current_user.profile.privacy_save_history
+    save_history = bool(
+        current_user
+        and current_user.profile
+        and current_user.profile.privacy_save_history
+    )
 
     if save_history:
         preview = payload.content.strip().replace("\n", " ")[:120]
@@ -33,7 +35,7 @@ def analyze_scam(
             preview += "..."
         db.add(
             ScamCheckLog(
-                user_id=current_user.id if current_user else None,
+                user_id=current_user.id,
                 check_type=payload.check_type,
                 input_preview=preview,
                 risk_score=result.risk_score,

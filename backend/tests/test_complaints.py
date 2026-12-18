@@ -40,9 +40,32 @@ class TestCommunity(unittest.TestCase):
         self.assertEqual(upvoted.status_code, 200)
         self.assertEqual(upvoted.json()["upvotes"], 2)
 
-        # Update status
+        # A regular member cannot change public complaint status.
+        member = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Regular Member",
+                "email": "member@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        member_headers = {"Authorization": f"Bearer {member.json()['access_token']}"}
+        forbidden = self.client.patch(
+            f"/api/community/complaints/{complaint['id']}/status",
+            headers=member_headers,
+            json={"status": "in_progress", "note": "Unauthorized status change."},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        # An administrator can update status.
+        demo_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "demo@lifesync.ai", "password": "LifeSyncDemo123!"},
+        )
+        admin_headers = {"Authorization": f"Bearer {demo_login.json()['access_token']}"}
         updated = self.client.patch(
             f"/api/community/complaints/{complaint['id']}/status",
+            headers=admin_headers,
             json={"status": "in_progress", "note": "Repair crew assigned for Tuesday."},
         )
         self.assertEqual(updated.status_code, 200)

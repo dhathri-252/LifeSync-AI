@@ -48,9 +48,20 @@ class TestSafetyEmergencyAndAI(unittest.TestCase):
         self.assertEqual(guides.status_code, 200)
         self.assertGreaterEqual(len(guides.json()), 2)
 
+        register = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "AI History User",
+                "email": "ai-history@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        headers = {"Authorization": f"Bearer {register.json()['access_token']}"}
+
         # AI assistant local fallback
         chat = self.client.post(
             "/api/ai/chat",
+            headers=headers,
             json={"message": "How do I spot a phishing link?", "session_id": "test-session"},
         )
         self.assertEqual(chat.status_code, 200)
@@ -59,9 +70,15 @@ class TestSafetyEmergencyAndAI(unittest.TestCase):
         self.assertTrue(len(reply["reply"]) > 20)
         self.assertEqual(reply["intent"], "safety")
 
-        hist = self.client.get("/api/ai/history?session_id=test-session")
+        hist = self.client.get(
+            "/api/ai/history?session_id=test-session",
+            headers=headers,
+        )
         self.assertEqual(hist.status_code, 200)
         self.assertEqual(len(hist.json()), 2)
+
+        anonymous_history = self.client.get("/api/ai/history?session_id=test-session")
+        self.assertEqual(anonymous_history.status_code, 401)
 
         # Global search and dashboard summary
         search = self.client.get("/api/search?q=Streetlight")

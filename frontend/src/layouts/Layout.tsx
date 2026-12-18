@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
+  Download,
   GraduationCap,
   HeartPulse,
   LayoutDashboard,
@@ -16,6 +17,7 @@ import {
   Sun,
   User as UserIcon,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -53,8 +55,31 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  )
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>
+  } | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true)
+    const onOffline = () => setIsOnline(false)
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault()
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void> })
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    window.addEventListener('beforeinstallprompt', onBeforeInstall)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+    }
+  }, [])
 
   useEffect(() => {
     const matched = NAV_ITEMS.find((item) => item.href === location.pathname)
@@ -96,6 +121,15 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
     }
   }
 
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return
+    try {
+      await installPrompt.prompt()
+    } finally {
+      setInstallPrompt(null)
+    }
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-background text-text">
       <a
@@ -106,7 +140,16 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
       </a>
 
       {showNav && (
-        <header className="border-b border-border bg-card/90 backdrop-blur-md sticky top-0 z-50">
+        <header className="safe-top border-b border-border bg-card/90 backdrop-blur-md sticky top-0 z-50">
+          {!isOnline && (
+            <div
+              role="status"
+              className="bg-amber-600 text-white text-xs font-medium px-4 py-1.5 flex items-center justify-center gap-2"
+            >
+              <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>You are offline. Emergency contacts remain accessible; live features resume when connected.</span>
+            </div>
+          )}
           <div className="max-w-[1400px] mx-auto flex items-center justify-between px-4 sm:px-6 py-3 gap-4">
             <Link
               to="/dashboard"
@@ -150,6 +193,19 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
             </nav>
 
             <div className="flex items-center gap-2">
+              {installPrompt && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleInstallPwa}
+                  className="hidden sm:inline-flex"
+                  title="Install LifeSync AI App"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  Install
+                </Button>
+              )}
+
               <Link
                 to="/emergency"
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition-colors"
@@ -344,7 +400,7 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
               <strong className="text-text-h">LifeSync AI</strong> — Free Everyday Assistance
               Platform (Health, Education, Community, Safety &amp; Emergency).
             </p>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-4">
               <Link to="/safety" className="hover:text-primary transition-colors">
                 Scam Checker
               </Link>
@@ -353,6 +409,15 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
               </Link>
               <Link to="/profile" className="hover:text-primary transition-colors">
                 Privacy &amp; Accessibility
+              </Link>
+              <Link to="/privacy" className="hover:text-primary transition-colors">
+                Privacy Policy
+              </Link>
+              <Link to="/terms" className="hover:text-primary transition-colors">
+                Terms
+              </Link>
+              <Link to="/support" className="hover:text-primary transition-colors">
+                Support
               </Link>
             </div>
           </div>

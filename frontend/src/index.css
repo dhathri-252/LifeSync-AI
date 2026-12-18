@@ -61,6 +61,20 @@ body {
   background-color: var(--color-background);
   color: var(--color-text);
   line-height: 1.6;
+  padding-bottom: env(safe-area-inset-bottom);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
 }
 
 ::-webkit-scrollbar {
