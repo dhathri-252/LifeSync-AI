@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 
 import httpx
 from google import genai
@@ -17,12 +18,28 @@ SYSTEM_INSTRUCTION = (
     "civic community help, and emergency preparedness."
 )
 EXTERNAL_TIMEOUT_SECONDS = 10.0
+_KEY_PATTERN = re.compile(r"(AIza[0-9A-Za-z_\-]+|sk-[0-9A-Za-z_\-]+)")
+_QUERY_KEY_PATTERN = re.compile(r"([?&](?:key|api_key)=)[^&\s]+", re.IGNORECASE)
+
+
+def _sanitize_error_message(exc: Exception, secret: str = "") -> str:
+    """Return a single-line error message with API keys and query secrets redacted."""
+    msg = str(exc) or type(exc).__name__
+    if secret:
+        msg = msg.replace(secret, "[REDACTED]")
+    msg = _KEY_PATTERN.sub("[REDACTED]", msg)
+    msg = _QUERY_KEY_PATTERN.sub(r"\1[REDACTED]", msg)
+    return " ".join(msg.split())[:300]
 
 
 async def _call_gemini(message: str) -> str | None:
     """Call Google's Gemini API using the official google-genai SDK and return response text or None."""
     gemini_key = settings.GEMINI_API_KEY.strip()
     if not gemini_key:
+        logger.info(
+            "Gemini diagnostic: key_configured=False model=%s",
+            settings.GEMINI_MODEL,
+        )
         return None
     try:
         client = genai.Client(
@@ -43,9 +60,20 @@ async def _call_gemini(message: str) -> str | None:
                 timeout=EXTERNAL_TIMEOUT_SECONDS,
             )
         text = (resp.text or "").strip() if resp else ""
-        return text or None
-    except Exception:
-        logger.exception("Gemini API call failed")
+        if not text:
+            logger.warning(
+                "Gemini diagnostic: empty_response model=%s",
+                settings.GEMINI_MODEL,
+            )
+            return None
+        return text
+    except Exception as exc:
+        logger.warning(
+            "Gemini diagnostic: error_type=%s model=%s detail=%s",
+            type(exc).__name__,
+            settings.GEMINI_MODEL,
+            _sanitize_error_message(exc, gemini_key),
+        )
         return None
 
 
@@ -109,9 +137,15 @@ async def get_assistant_reply(message: str, session_id: str = "default") -> AICh
     3. Local AI engine as the final fallback.
     """
     local_response = generate_local_reply(message, session_id=session_id)
+    has_gemini_key = bool(settings.GEMINI_API_KEY.strip())
+    logger.info(
+        "Gemini diagnostic: key_configured=%s model=%s",
+        has_gemini_key,
+        settings.GEMINI_MODEL,
+    )
 
     # 1. Try Gemini API first
-    if settings.GEMINI_API_KEY.strip():
+    if has_gemini_key:
         gemini_text = await _call_gemini(message)
         if gemini_text:
             return _build_external_response(
