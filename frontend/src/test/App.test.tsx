@@ -9,6 +9,7 @@ import CommunityPage from '@/pages/Community'
 import LoginPage from '@/pages/Login'
 import EducationPage from '@/pages/Education'
 import AIAssistantPage from '@/pages/AIAssistant'
+import { AIAssistantPreview } from '@/components/AIAssistantPreview'
 
 function renderWithProviders(ui: React.ReactNode, initialEntries = ['/dashboard']) {
   return render(
@@ -422,5 +423,121 @@ describe('LifeSync AI Frontend', () => {
     renderWithProviders(<EducationPage />, ['/education'])
     expect(await screen.findByText('Complete Python Basics')).toBeInTheDocument()
     expect(await screen.findByText('Practice SQL Joins')).toBeInTheDocument()
+  })
+
+  it('displays dynamic AI engine source labels on Dashboard preview and handles errors safely', async () => {
+    let nextSource: string | undefined = 'external:gemini-3.5-flash-lite'
+    let shouldFail = false
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/ai/chat')) {
+        if (shouldFail) {
+          return new Response(JSON.stringify({ detail: 'Server error' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            reply: 'Stay hydrated throughout the day.',
+            intent: 'health',
+            source: nextSource,
+            confidence: 0.95,
+            suggested_actions: [],
+            disclaimer: '',
+            session_id: 'dashboard-preview',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+
+    renderWithProviders(<AIAssistantPreview />, ['/dashboard'])
+
+    // Neutral label initially; no misleading hardcoded "Free Local Engine" or premature "Gemini AI"
+    expect(screen.getByText('Auto AI Engine')).toBeInTheDocument()
+    expect(screen.queryByText('Free Local Engine')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gemini AI')).not.toBeInTheDocument()
+
+    const input = screen.getByLabelText(/Ask LifeSync AI a quick question/i)
+    fireEvent.change(input, { target: { value: 'Hydration tip' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Ask$/i }))
+    expect(await screen.findByText('Gemini AI')).toBeInTheDocument()
+
+    nextSource = 'local-lifesync-ai'
+    fireEvent.click(screen.getByRole('button', { name: /^Ask$/i }))
+    expect(await screen.findByText('Local AI')).toBeInTheDocument()
+
+    nextSource = 'external:gpt-4o-mini'
+    fireEvent.click(screen.getByRole('button', { name: /^Ask$/i }))
+    expect(await screen.findByText('OpenAI')).toBeInTheDocument()
+
+    nextSource = 'custom-unknown-engine'
+    fireEvent.click(screen.getByRole('button', { name: /^Ask$/i }))
+    expect(await screen.findByText('AI Assistant')).toBeInTheDocument()
+    expect(screen.queryByText('Gemini AI')).not.toBeInTheDocument()
+
+    shouldFail = true
+    fireEvent.click(screen.getByRole('button', { name: /^Ask$/i }))
+    expect(await screen.findByText('Unavailable')).toBeInTheDocument()
+    expect(screen.getByText(/Server error/i)).toBeInTheDocument()
+  })
+
+  it('displays accurate AI source labels in Full AI Assistant header and messages', async () => {
+    let nextSource = 'external:gemini-3.5-flash-lite'
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/ai/prompts')) {
+        return new Response(JSON.stringify({ prompts: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/ai/chat')) {
+        return new Response(
+          JSON.stringify({
+            reply: `Reply from ${nextSource}`,
+            intent: 'general',
+            source: nextSource,
+            confidence: 0.95,
+            suggested_actions: [],
+            disclaimer: '',
+            session_id: 'main-assistant',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify([]), { status: 200 })
+    })
+
+    renderWithProviders(<AIAssistantPage />, ['/ai'])
+
+    expect(screen.getByText('Smart AI Ready')).toBeInTheDocument()
+    expect(screen.queryByText('Free Local Mode Ready')).not.toBeInTheDocument()
+
+    const input = screen.getByLabelText(/Message AI Assistant/i)
+    fireEvent.change(input, { target: { value: 'Hello Gemini' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }))
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Gemini AI').length).toBeGreaterThanOrEqual(2)
+    })
+
+    nextSource = 'local-lifesync-ai'
+    fireEvent.change(input, { target: { value: 'Hello Local' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }))
+    await waitFor(() => {
+      expect(screen.getAllByText('Local AI').length).toBeGreaterThanOrEqual(2)
+    })
+
+    nextSource = 'external:gpt-4o-mini'
+    fireEvent.change(input, { target: { value: 'Hello OpenAI' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }))
+    await waitFor(() => {
+      expect(screen.getAllByText('OpenAI').length).toBeGreaterThanOrEqual(2)
+    })
   })
 })

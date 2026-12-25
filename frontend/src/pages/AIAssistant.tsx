@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Bot, Send, Sparkles, Trash2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { aiApi } from '@/services/api'
+import { formatAISource } from '@/utils/aiSource'
 import type { SuggestedAction } from '@/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -99,7 +100,38 @@ export default function AIAssistantPage() {
         // ignore error
       }
     }
+    setError('')
     setMessages([])
+  }
+
+  const latestAssistantSource = [...messages]
+    .reverse()
+    .find((m) => m.role === 'assistant' && m.source !== undefined)?.source
+
+  const renderHeaderBadge = () => {
+    if (loading) {
+      return (
+        <Badge variant="default">
+          <Sparkles className="w-3 h-3" /> Thinking...
+        </Badge>
+      )
+    }
+    if (error) {
+      return <Badge variant="danger">Request Failed</Badge>
+    }
+    if (latestAssistantSource !== undefined) {
+      const meta = formatAISource(latestAssistantSource)
+      return (
+        <Badge variant={meta.variant}>
+          <Sparkles className="w-3 h-3" /> {meta.label}
+        </Badge>
+      )
+    }
+    return (
+      <Badge variant="default">
+        <Sparkles className="w-3 h-3" /> Smart AI Ready
+      </Badge>
+    )
   }
 
   return (
@@ -111,7 +143,7 @@ export default function AIAssistantPage() {
             AI Everyday Assistant
           </h1>
           <p className="text-muted mt-1">
-            Powered by LifeSync&apos;s free built-in local AI engine (with automatic external fallback if configured).
+            Ask everyday life questions with automatic AI engine routing and local fallback.
           </p>
         </div>
         {messages.length > 0 && (
@@ -123,16 +155,14 @@ export default function AIAssistantPage() {
 
       <Card>
         <CardHeader className="border-b border-border">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <CardTitle className="text-base">Conversation</CardTitle>
               <CardDescription>
                 Ask about health habits, study plans, scam warnings, civic issues, or first aid.
               </CardDescription>
             </div>
-            <Badge variant="success">
-              <Sparkles className="w-3 h-3" /> Free Local Mode Ready
-            </Badge>
+            {renderHeaderBadge()}
           </div>
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
@@ -176,11 +206,14 @@ export default function AIAssistantPage() {
                     )}
                     {msg.role === 'assistant' && (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {msg.source && (
-                          <Badge variant="default" className="text-[10px]">
-                            {msg.source}
-                          </Badge>
-                        )}
+                        {msg.source && (() => {
+                          const meta = formatAISource(msg.source)
+                          return (
+                            <Badge variant={meta.variant} className="text-[10px]">
+                              {meta.label}
+                            </Badge>
+                          )
+                        })()}
                         {msg.suggested_actions?.map((act) => (
                           <Button
                             key={act.route + act.label}
