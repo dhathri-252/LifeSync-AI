@@ -7,6 +7,8 @@ import { AppRoutes } from '@/App'
 import SafetyPage from '@/pages/Safety'
 import CommunityPage from '@/pages/Community'
 import LoginPage from '@/pages/Login'
+import EducationPage from '@/pages/Education'
+import AIAssistantPage from '@/pages/AIAssistant'
 
 function renderWithProviders(ui: React.ReactNode, initialEntries = ['/dashboard']) {
   return render(
@@ -165,5 +167,260 @@ describe('LifeSync AI Frontend', () => {
         expect.objectContaining({ method: 'POST' })
       )
     })
+  })
+
+  it('saves, persists across reload, and unsaves an Education guide with notifications', async () => {
+    localStorage.setItem('lifesync_access_token', 'user-token')
+    let savedList: Array<{
+      id: number
+      module: string
+      resource_id: string
+      title: string
+      summary: string
+      created_at: string
+    }> = []
+
+    const guides = [
+      {
+        id: 'edu-1',
+        subject: 'Technology',
+        title: 'Python Basics Guide',
+        level: 'Beginner',
+        duration: '20 mins',
+        summary: 'Learn variables, loops, and functions.',
+        key_takeaways: ['Variables store values', 'Loops repeat work'],
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = (init?.method || 'GET').toUpperCase()
+
+      if (url.includes('/api/auth/me')) {
+        return new Response(
+          JSON.stringify({
+            id: 2,
+            email: 'dhathri@example.com',
+            full_name: 'Dhathri',
+            is_active: true,
+            is_guest: false,
+            role: 'member',
+            created_at: new Date().toISOString(),
+            profile: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      if (url.includes('/api/education/resources')) {
+        return new Response(JSON.stringify(guides), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/education/study-tips')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/education/plan')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.endsWith('/api/users/saved') && method === 'GET') {
+        return new Response(JSON.stringify(savedList), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.endsWith('/api/users/saved') && method === 'POST') {
+        const created = {
+          id: 42,
+          module: 'education',
+          resource_id: 'edu-1',
+          title: 'Python Basics Guide',
+          summary: 'Learn variables, loops, and functions.',
+          created_at: new Date().toISOString(),
+        }
+        savedList = [created]
+        return new Response(JSON.stringify(created), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/users/saved/42') && method === 'DELETE') {
+        savedList = []
+        return new Response(null, { status: 204 })
+      }
+      return new Response(JSON.stringify([]), { status: 200 })
+    })
+
+    const firstMount = renderWithProviders(<EducationPage />, ['/education'])
+
+    const saveBtn = await screen.findByRole('button', { name: /Save Python Basics Guide/i })
+    fireEvent.click(saveBtn)
+
+    await waitFor(() => {
+      expect(screen.getByText(/Bookmarked "Python Basics Guide" in your Profile\./i)).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: /Unsave Python Basics Guide/i })).toHaveTextContent(
+      /Saved \(Unsave\)/i
+    )
+
+    // Simulate page refresh by unmounting and remounting with persisted token/backend state
+    firstMount.unmount()
+    renderWithProviders(<EducationPage />, ['/education'])
+
+    const persistedBtn = await screen.findByRole('button', { name: /Unsave Python Basics Guide/i })
+    expect(persistedBtn).toHaveTextContent(/Saved \(Unsave\)/i)
+
+    fireEvent.click(persistedBtn)
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Removed "Python Basics Guide" from saved guides\./i)
+      ).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: /Save Python Basics Guide/i })).toHaveTextContent(
+      /Save Guide/i
+    )
+  })
+
+  it('preserves auth token on transient 503 during /api/auth/me and clears on 401', async () => {
+    localStorage.setItem('lifesync_access_token', 'existing-jwt-token')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: 'Service starting' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+
+    const view = renderWithProviders(<LoginPage />, ['/login'])
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/auth/me'),
+        expect.any(Object)
+      )
+    })
+    expect(localStorage.getItem('lifesync_access_token')).toBe('existing-jwt-token')
+    view.unmount()
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    renderWithProviders(<LoginPage />, ['/login'])
+    await waitFor(() => {
+      expect(localStorage.getItem('lifesync_access_token')).toBeNull()
+    })
+  })
+
+  it('does not request /api/ai/history when unauthenticated on AIAssistantPage', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/ai/prompts')) {
+        return new Response(JSON.stringify({ prompts: ['Test prompt'] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ detail: 'Unauthorized' }), { status: 401 })
+    })
+
+    renderWithProviders(<AIAssistantPage />, ['/ai'])
+    expect(await screen.findByText('Test prompt')).toBeInTheDocument()
+    const calledUrls = fetchMock.mock.calls.map((c) =>
+      typeof c[0] === 'string' ? c[0] : c[0].toString()
+    )
+    expect(calledUrls.some((u) => u.includes('/api/ai/history'))).toBe(false)
+  })
+
+  it('loads and persists Study Planner tasks across refresh for an authenticated user', async () => {
+    localStorage.setItem('lifesync_access_token', 'dhathri-token')
+    const tasks = [
+      {
+        id: 1,
+        title: 'Complete Python Basics',
+        subject: 'Technology',
+        completed: false,
+        notes: 'Chapters 1-3',
+        created_at: new Date().toISOString(),
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      const method = (init?.method || 'GET').toUpperCase()
+      if (url.includes('/api/auth/me')) {
+        return new Response(
+          JSON.stringify({
+            id: 5,
+            email: 'dhathri@example.com',
+            full_name: 'dhathri',
+            is_active: true,
+            is_guest: false,
+            role: 'member',
+            created_at: new Date().toISOString(),
+            profile: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      if (url.includes('/api/education/plan') && method === 'GET') {
+        return new Response(JSON.stringify(tasks), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/education/plan') && method === 'POST') {
+        const body = JSON.parse(String(init?.body || '{}'))
+        const created = {
+          id: 2,
+          title: body.title,
+          subject: body.subject,
+          completed: false,
+          notes: body.notes || '',
+          created_at: new Date().toISOString(),
+        }
+        tasks.unshift(created)
+        return new Response(JSON.stringify(created), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const firstRender = renderWithProviders(<EducationPage />, ['/education'])
+    expect(await screen.findByText('Complete Python Basics')).toBeInTheDocument()
+    expect(screen.getByText('Chapters 1-3')).toBeInTheDocument()
+
+    // Short title shows validation message
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }))
+    expect(
+      await screen.findByText(/Please enter a study goal title \(at least 2 characters\)\./i)
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/Study task title/i), {
+      target: { value: 'Practice SQL Joins' },
+    })
+    fireEvent.change(screen.getByLabelText(/Study task notes/i), {
+      target: { value: '30 mins practice' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }))
+
+    expect(await screen.findByText('Practice SQL Joins')).toBeInTheDocument()
+    expect(screen.getByText('30 mins practice')).toBeInTheDocument()
+
+    firstRender.unmount()
+    renderWithProviders(<EducationPage />, ['/education'])
+    expect(await screen.findByText('Complete Python Basics')).toBeInTheDocument()
+    expect(await screen.findByText('Practice SQL Joins')).toBeInTheDocument()
   })
 })

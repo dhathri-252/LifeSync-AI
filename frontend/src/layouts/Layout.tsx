@@ -242,7 +242,7 @@ export function Layout({ showNav = true, showFooter = true }: LayoutProps) {
                   </button>
 
                   {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-border bg-card shadow-lg p-4 z-50">
+                    <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card shadow-lg p-4 z-50">
                       <div className="flex items-center justify-between mb-3">
                         <h3 className="text-sm font-bold text-text-h">Notifications</h3>
                         {unreadCount > 0 && (

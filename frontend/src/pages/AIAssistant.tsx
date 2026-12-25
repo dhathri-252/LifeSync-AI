@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Bot, Send, Sparkles, Trash2 } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
 import { aiApi } from '@/services/api'
 import type { SuggestedAction } from '@/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -20,6 +21,7 @@ interface ChatBubble {
 const SESSION_ID = 'main-assistant'
 
 export default function AIAssistantPage() {
+  const { isAuthenticated } = useAuth()
   const [messages, setMessages] = useState<ChatBubble[]>([])
   const [prompts, setPrompts] = useState<string[]>([])
   const [input, setInput] = useState('')
@@ -29,6 +31,10 @@ export default function AIAssistantPage() {
 
   useEffect(() => {
     aiApi.getPrompts().then((res) => setPrompts(res.prompts)).catch(() => setPrompts([]))
+  }, [])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
     aiApi
       .getHistory(SESSION_ID)
       .then((hist) => {
@@ -46,7 +52,7 @@ export default function AIAssistantPage() {
         }
       })
       .catch(() => {})
-  }, [])
+  }, [isAuthenticated])
 
   const sendMessage = async (textToSend: string) => {
     const clean = textToSend.trim()
@@ -86,10 +92,12 @@ export default function AIAssistantPage() {
   }
 
   const handleClear = async () => {
-    try {
-      await aiApi.clearHistory(SESSION_ID)
-    } catch {
-      // ignore error
+    if (isAuthenticated) {
+      try {
+        await aiApi.clearHistory(SESSION_ID)
+      } catch {
+        // ignore error
+      }
     }
     setMessages([])
   }
@@ -204,7 +212,7 @@ export default function AIAssistantPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask anything about daily life..."
-              className="flex-1 px-4 py-2.5 rounded-xl border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-xl border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <Button type="submit" disabled={loading || !input.trim()}>
               <Send className="w-4 h-4" />

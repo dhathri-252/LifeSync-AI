@@ -164,7 +164,7 @@ export default function HealthPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="duration-days" className="block text-sm font-medium mb-1">
                     Duration (days)
@@ -250,7 +250,7 @@ export default function HealthPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <form onSubmit={handleLogCheckin} className="space-y-3">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="mood-score" className="block text-xs font-medium mb-1">
                     Mood (1-5)

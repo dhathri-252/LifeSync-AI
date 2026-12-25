@@ -74,6 +74,56 @@ class TestHealthAndEducation(unittest.TestCase):
         deleted = self.client.delete(f"/api/education/plan/{task_id}", headers=headers)
         self.assertEqual(deleted.status_code, 204)
 
+    def test_study_plan_persists_across_login_and_isolates_users(self):
+        reg = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Study User",
+                "email": "study-user@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        self.assertEqual(reg.status_code, 201)
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        created = self.client.post(
+            "/api/education/plan",
+            headers=headers,
+            json={
+                "title": "Complete Python Basics",
+                "subject": "Technology",
+                "notes": "Variables and loops",
+            },
+        )
+        self.assertEqual(created.status_code, 201)
+
+        # Re-login and verify the task is retrieved for the same account
+        login = self.client.post(
+            "/api/auth/login",
+            json={"email": "study-user@example.com", "password": "StrongPassword123"},
+        )
+        self.assertEqual(login.status_code, 200)
+        relogin_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        plan = self.client.get("/api/education/plan", headers=relogin_headers)
+        self.assertEqual(plan.status_code, 200)
+        titles = [item["title"] for item in plan.json()]
+        self.assertIn("Complete Python Basics", titles)
+
+        # Verify another account cannot see the first user's study task
+        other = self.client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Other Study User",
+                "email": "other-study@example.com",
+                "password": "StrongPassword123",
+            },
+        )
+        other_headers = {"Authorization": f"Bearer {other.json()['access_token']}"}
+        other_plan = self.client.get("/api/education/plan", headers=other_headers)
+        self.assertEqual(other_plan.status_code, 200)
+        self.assertEqual(other_plan.json(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

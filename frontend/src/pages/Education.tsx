@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Bookmark, CheckCircle2, Circle, GraduationCap, Lightbulb, Plus, Trash2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, CheckCircle2, Circle, GraduationCap, Lightbulb, Plus, Trash2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { educationApi, userApi } from '@/services/api'
 import type { EducationResource, StudyTask, StudyTip } from '@/types'
@@ -11,16 +11,20 @@ import { Alert } from '@/components/ui/Alert'
 const SUBJECTS = ['all', 'Technology', 'Life Skills', 'Digital Safety', 'Mathematics', 'Communication']
 
 export default function EducationPage() {
-  const { isAuthenticated, continueAsGuest } = useAuth()
+  const { isAuthenticated, isGuest, loading: authLoading, continueAsGuest } = useAuth()
   const [subject, setSubject] = useState('all')
   const [search, setSearch] = useState('')
   const [resources, setResources] = useState<EducationResource[]>([])
   const [tips, setTips] = useState<StudyTip[]>([])
   const [tasks, setTasks] = useState<StudyTask[]>([])
+  const [tasksLoading, setTasksLoading] = useState(false)
+  const [tasksError, setTasksError] = useState('')
   const [taskTitle, setTaskTitle] = useState('')
   const [taskSubject, setTaskSubject] = useState('Technology')
   const [taskNotes, setTaskNotes] = useState('')
-  const [notice, setNotice] = useState('')
+  const [savedGuides, setSavedGuides] = useState<Record<string, number>>({})
+  const [savingGuideId, setSavingGuideId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ variant: 'success' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
     educationApi.getResources(subject, search).then(setResources).catch(() => setResources([]))
@@ -31,16 +35,51 @@ export default function EducationPage() {
   }, [])
 
   useEffect(() => {
+    if (authLoading) return
     if (!isAuthenticated) {
       setTasks([])
+      setTasksError('')
+      setSavedGuides({})
       return
     }
-    educationApi.getPlan().then(setTasks).catch(() => setTasks([]))
-  }, [isAuthenticated])
+    setTasksLoading(true)
+    setTasksError('')
+    educationApi
+      .getPlan()
+      .then((fetched) => {
+        setTasks((prev) => {
+          if (prev.length === 0) return fetched
+          const fetchedIds = new Set(fetched.map((t) => t.id))
+          const pendingLocal = prev.filter((t) => !fetchedIds.has(t.id))
+          return [...pendingLocal, ...fetched]
+        })
+      })
+      .catch((err) => {
+        setTasksError(err instanceof Error ? err.message : 'Unable to load study tasks.')
+      })
+      .finally(() => setTasksLoading(false))
+    userApi
+      .getSaved()
+      .then((items) => {
+        const savedMap: Record<string, number> = {}
+        for (const item of items) {
+          if (item.module === 'education') {
+            savedMap[item.resource_id] = item.id
+          }
+        }
+        setSavedGuides((prev) => ({ ...savedMap, ...prev }))
+      })
+      .catch(() => {})
+  }, [authLoading, isAuthenticated])
 
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (taskTitle.trim().length < 2) return
+    if (authLoading) return
+    if (taskTitle.trim().length < 2) {
+      setTasksError('Please enter a study goal title (at least 2 characters).')
+      return
+    }
+    setTasksError('')
     try {
       if (!isAuthenticated) {
         await continueAsGuest('Student Guest')
@@ -50,46 +89,73 @@ export default function EducationPage() {
         subject: taskSubject,
         notes: taskNotes.trim(),
       })
-      setTasks((prev) => [created, ...prev])
+      setTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)])
       setTaskTitle('')
       setTaskNotes('')
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Unable to add study task.')
+      setTasksError(err instanceof Error ? err.message : 'Unable to add study task.')
     }
   }
 
   const handleToggleTask = async (task: StudyTask) => {
+    setTasksError('')
     try {
       const updated = await educationApi.updateTask(task.id, { completed: !task.completed })
       setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)))
-    } catch {
-      // ignore error
+    } catch (err) {
+      setTasksError(err instanceof Error ? err.message : 'Unable to update study task.')
     }
   }
 
   const handleDeleteTask = async (id: number) => {
+    setTasksError('')
     try {
       await educationApi.deleteTask(id)
       setTasks((prev) => prev.filter((t) => t.id !== id))
-    } catch {
-      // ignore error
+    } catch (err) {
+      setTasksError(err instanceof Error ? err.message : 'Unable to delete study task.')
     }
   }
 
-  const handleSaveResource = async (res: EducationResource) => {
+  const handleToggleSaveResource = async (res: EducationResource) => {
+    if (authLoading || savingGuideId === res.id) return
+    setSavingGuideId(res.id)
     try {
       if (!isAuthenticated) {
         await continueAsGuest('Student Guest')
       }
-      await userApi.saveResource({
-        module: 'education',
-        resource_id: res.id,
-        title: res.title,
-        summary: res.summary,
-      })
-      setNotice(`Bookmarked "${res.title}" in your Profile.`)
+      const existingSavedId = savedGuides[res.id]
+      if (existingSavedId) {
+        await userApi.deleteSaved(existingSavedId)
+        setSavedGuides((prev) => {
+          const next = { ...prev }
+          delete next[res.id]
+          return next
+        })
+        setNotice({
+          variant: 'success',
+          text: `Removed "${res.title}" from saved guides.`,
+        })
+      } else {
+        const saved = await userApi.saveResource({
+          module: 'education',
+          resource_id: res.id,
+          title: res.title,
+          summary: res.summary,
+        })
+        setSavedGuides((prev) => ({ ...prev, [saved.resource_id]: saved.id }))
+        setNotice({
+          variant: 'success',
+          text: `Bookmarked "${res.title}" in your Profile.`,
+        })
+      }
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Could not bookmark resource.')
+      setNotice({
+        variant: 'error',
+        text: err instanceof Error ? err.message : 'Could not update saved guide.',
+      })
+    } finally {
+      setSavingGuideId(null)
     }
   }
 
@@ -105,7 +171,7 @@ export default function EducationPage() {
         </p>
       </div>
 
-      {notice && <Alert variant="success">{notice}</Alert>}
+      {notice && <Alert variant={notice.variant}>{notice.text}</Alert>}
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-4">
@@ -133,35 +199,50 @@ export default function EducationPage() {
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
-            {resources.map((res) => (
-              <Card key={res.id} className="flex flex-col justify-between">
-                <CardHeader>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <Badge variant="warning">{res.subject}</Badge>
-                    <span className="text-xs text-muted">
-                      {res.level} • {res.duration}
-                    </span>
-                  </div>
-                  <CardTitle className="text-base">{res.title}</CardTitle>
-                  <CardDescription>{res.summary}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <ul className="list-disc pl-4 text-xs text-muted space-y-1">
-                    {res.key_takeaways.map((kt, idx) => (
-                      <li key={idx}>{kt}</li>
-                    ))}
-                  </ul>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => handleSaveResource(res)}
-                  >
-                    <Bookmark className="w-3.5 h-3.5" /> Save Guide
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
+            {resources.map((res) => {
+              const isSaved = Boolean(savedGuides[res.id])
+              const isSavingThis = savingGuideId === res.id
+              return (
+                <Card key={res.id} className="flex flex-col justify-between">
+                  <CardHeader>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <Badge variant="warning">{res.subject}</Badge>
+                      <span className="text-xs text-muted">
+                        {res.level} • {res.duration}
+                      </span>
+                    </div>
+                    <CardTitle className="text-base">{res.title}</CardTitle>
+                    <CardDescription>{res.summary}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <ul className="list-disc pl-4 text-xs text-muted space-y-1">
+                      {res.key_takeaways.map((kt, idx) => (
+                        <li key={idx}>{kt}</li>
+                      ))}
+                    </ul>
+                    <Button
+                      variant={isSaved ? 'primary' : 'outline'}
+                      size="sm"
+                      className="w-full"
+                      disabled={isSavingThis || authLoading}
+                      aria-pressed={isSaved}
+                      aria-label={isSaved ? `Unsave ${res.title}` : `Save ${res.title}`}
+                      onClick={() => handleToggleSaveResource(res)}
+                    >
+                      {isSaved ? (
+                        <>
+                          <BookmarkCheck className="w-3.5 h-3.5" /> Saved (Unsave)
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark className="w-3.5 h-3.5" /> Save Guide
+                        </>
+                      )}
+                    </Button>
+                  </CardContent>
+                </Card>
+              )
+            })}
           </div>
         </div>
 
@@ -188,7 +269,7 @@ export default function EducationPage() {
                     value={taskSubject}
                     onChange={(e) => setTaskSubject(e.target.value)}
                     aria-label="Study subject"
-                    className="flex-1 px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-border bg-background text-sm"
                   >
                     {SUBJECTS.filter((s) => s !== 'all').map((s) => (
                       <option key={s} value={s}>
@@ -196,7 +277,7 @@ export default function EducationPage() {
                       </option>
                     ))}
                   </select>
-                  <Button type="submit" size="sm">
+                  <Button type="submit" size="sm" disabled={authLoading}>
                     <Plus className="w-4 h-4" /> Add
                   </Button>
                 </div>
@@ -210,7 +291,17 @@ export default function EducationPage() {
                 />
               </form>
 
-              {tasks.length === 0 ? (
+              {isAuthenticated && isGuest && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                  Guest mode active: tasks belong to this temporary guest session. Sign in to save to your permanent account.
+                </p>
+              )}
+
+              {tasksError && <Alert variant="error">{tasksError}</Alert>}
+
+              {authLoading || tasksLoading ? (
+                <p className="text-xs text-muted">Loading study tasks...</p>
+              ) : tasks.length === 0 ? (
                 <p className="text-xs text-muted">No study tasks yet. Add your first goal above.</p>
               ) : (
                 <ul className="space-y-2 max-h-64 overflow-y-auto">
@@ -238,6 +329,9 @@ export default function EducationPage() {
                             {task.title}
                           </p>
                           <span className="text-[11px] text-muted">{task.subject}</span>
+                          {task.notes && (
+                            <p className="text-xs text-muted mt-0.5 break-words">{task.notes}</p>
+                          )}
                         </div>
                       </button>
                       <button

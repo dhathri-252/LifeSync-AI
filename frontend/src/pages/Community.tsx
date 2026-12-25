@@ -265,7 +265,7 @@ export default function CommunityPage() {
                 onChange={(e) => setTrackCode(e.target.value)}
                 placeholder="LS-2026-1001"
                 aria-label="Complaint tracking code"
-                className="flex-1 px-3.5 py-2 rounded-xl border border-border bg-background text-sm font-mono uppercase"
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-border bg-background text-sm font-mono uppercase"
               />
               <Button type="submit">
                 <Search className="w-4 h-4" /> Track
@@ -324,7 +324,7 @@ export default function CommunityPage() {
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
               aria-label="Filter by category"
-              className="px-3 py-2 rounded-xl border border-border bg-card text-sm"
+              className="w-full sm:w-auto min-w-0 px-3 py-2 rounded-xl border border-border bg-card text-sm"
             >
               <option value="all">All Categories</option>
               {CATEGORIES.map((c) => (
@@ -337,7 +337,7 @@ export default function CommunityPage() {
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               aria-label="Filter by status"
-              className="px-3 py-2 rounded-xl border border-border bg-card text-sm"
+              className="w-full sm:w-auto min-w-0 px-3 py-2 rounded-xl border border-border bg-card text-sm"
             >
               <option value="all">All Statuses</option>
               <option value="open">Open</option>
@@ -351,7 +351,7 @@ export default function CommunityPage() {
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder="Filter issues..."
               aria-label="Search community issues"
-              className="px-3 py-2 rounded-xl border border-border bg-card text-sm"
+              className="w-full sm:w-auto min-w-0 px-3 py-2 rounded-xl border border-border bg-card text-sm"
             />
           </div>
         </div>

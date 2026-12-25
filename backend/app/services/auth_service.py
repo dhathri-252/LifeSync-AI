@@ -10,6 +10,11 @@ from app.models.user import User
 
 def register_user(db: Session, full_name: str, email: str, password: str) -> tuple[User, str]:
     """Create a registered user account with default profile and welcome notification."""
+    if len(password.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Password must not exceed 72 UTF-8 bytes.",
+        )
     normalized_email = email.strip().lower()
     existing = db.query(User).filter(User.email == normalized_email).first()
     if existing:

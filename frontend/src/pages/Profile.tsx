@@ -157,7 +157,7 @@ export default function ProfilePage() {
                 className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="profile-phone" className="block text-xs font-medium mb-1">
                   Phone
@@ -183,7 +183,7 @@ export default function ProfilePage() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="emg-contact-name" className="block text-xs font-medium mb-1">
                   Emergency Contact Name
