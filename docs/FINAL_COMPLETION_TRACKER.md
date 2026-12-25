@@ -80,36 +80,29 @@ confirming database connectivity with SQLite in development mode. Production wil
 - GitHub account verified: `dhathri-252`
 - Repository visibility: public.
 - Changed files inspected and secret scan completed.
-- Commit `3b6dc9a3325538dfb65e504119322f58cf735f9a` was pushed to `origin/main`.
+- Commit `62219a6829d17917842a72d0d01c68885465bc17` (following `3b6dc9a3325538dfb65e504119322f58cf735f9a`) was pushed to `origin/main`.
 - The Android workflow is now present on the remote default branch.
 
 ## 7. Render backend deployment
 
-**Status:** Configuration prepared and tests passed
+**Status:** Completed and verified (health endpoint) / Pending user action (Render env & logs)
 
-Render configuration is prepared in `render.yaml` with `plan: free` for both services.
-Backend test suite passes (22/22), confirming the FastAPI application works correctly.
-The `render.yaml` blueprint specifies:
-- Build Command: `pip install -r requirements.txt`
-- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-- Health Check Path: `/health`
-- Environment Variables: PYTHON_VERSION, ENVIRONMENT, DEBUG, DATABASE_URL, SECRET_KEY, CORS_ORIGINS, ACCESS_TOKEN_EXPIRE_MINUTES, OPENAI_API_KEY
-
-Pending manual action: Create Render backend service and add Neon DATABASE_URL + SECRET_KEY environment variables.
+- Service URL: `https://lifesync-ai-x6j3.onrender.com` (`LifeSync-AI`).
+- Backend test suite passes (22/22).
+- Verified `GET /health` returns `HTTP 200` with `{"status": "ok", "app": "LifeSync AI", "version": "1.0.0", "database": "connected"}`.
+- Verified stateless `POST /api/ai/chat` returns `HTTP 200` with `source: local-lifesync-ai`.
+- Pending manual action: Verify in Render Dashboard that `LifeSync-AI` built the latest commit and set `GEMINI_API_KEY` if external Gemini responses are desired.
 
 ## 8. Public website deployment
 
-**Status:** Configuration prepared; ready for Render deployment
+**Status:** Completed and verified
 
-The static-site configuration and SPA rewrite are prepared in `render.yaml`.
-Frontend test suite passes (8/8), TypeScript check (`tsc -b`) passes, and production build succeeds.
-Configuration includes:
-- Build Command: `npm ci && npm run build`
-- Publish Directory: `dist`
-- Routes: `/* -> /index.html` rewrite for React Router client-side routes
-- Environment Variable: `VITE_API_URL` (to be set to `https://<backend>.onrender.com` after backend deployment)
-
-Pending manual action: Create Render static site, set `VITE_API_URL`, configure CORS_ORIGINS on backend.
+- Service URL: `https://lifesync-ai-1-uush.onrender.com` (`LifeSync-AI-1`).
+- Frontend test suite passes (8/8), TypeScript check (`tsc -b`) passes, and production build succeeds.
+- Live Playwright verification across `/dashboard`, `/health`, `/education`, `/community`, `/safety`, `/emergency`, `/ai`, `/login`, and `/register`:
+  - `0` JavaScript console errors and `0` page errors.
+  - `0` failed Fetch/XHR requests (all observed public API calls returned `HTTP 200`).
+  - `0` horizontal overflow (`scrollWidth === innerWidth`) at Mobile (`375×812`), Tablet (`768×1024`), and Desktop (`1440×900`).
 
 ## 9. PWA installation test
 
@@ -171,11 +164,18 @@ Implemented:
 
 - Skip link, semantic navigation, labels, focus states, dark/high-contrast/large-text settings,
   safe-area spacing, touch handling, and responsive navigation.
-- Basic local browser navigation and emergency telephone-link inspection.
+- Public HTTPS responsive verification via Playwright across Mobile (`375×812`), Tablet (`768×1024`),
+  and Desktop (`1440×900`) with `0` horizontal overflow and `0` console/network errors.
 
 Not verified:
 
 - Formal WCAG audit.
 - Third-party screen-reader testing.
-- Public HTTPS mobile/tablet/desktop testing.
 - Actual Chrome install prompt.
+
+## 15. Production Gemini key & Study Planner Neon record check
+
+**Status:** Blocked
+
+- **Gemini key on Render:** Render Dashboard/API access (`RENDER_API_KEY` / `render` CLI) is not available locally, so `GEMINI_API_KEY` presence on `LifeSync-AI` cannot be checked; live `/api/ai/chat` returned `local-lifesync-ai`.
+- **Study Planner (`Complete Python Basics` / `dhathri`):** Production Neon PostgreSQL credentials (`DATABASE_URL` / `NEON_API_KEY` / `neonctl` / `psql`) and an authenticated `dhathri` browser session are unavailable locally, so read-only inspection of production `study_tasks` and `users` is blocked. Local Study Planner persistence and auth token preservation fixes are verified by `pytest`, `vitest`, and local Playwright E2E.
