@@ -13,7 +13,7 @@ Status values are limited to:
 **Status:** Completed and verified
 
 - Backend pytest: 22 passed, 0 failed (including 7 Gemini mock tests and Study Planner persistence tests).
-- Frontend Vitest: 8 passed, 0 failed (including Education Save/Unsave Guide, AuthContext token handling, unauthenticated AI history guard, and Study Planner persistence).
+- Frontend Vitest: 11 passed, 0 failed (including Education Save/Unsave Guide, AuthContext token handling, unauthenticated AI history guard, Markdown rendering, and Study Planner persistence).
 - TypeScript project check (`tsc -b`): passed.
 - Frontend production build (`vite build`): passed.
 - Local Playwright browser verification (Desktop 1440×900, Tablet 768×1024, Mobile 375×812): 0 console errors, 0 failed requests, 0 horizontal overflow across all 7 main pages, plus Education Save/Unsave & Study Planner E2E persistence verified.
@@ -97,7 +97,7 @@ confirming database connectivity with SQLite in development mode. Production wil
 **Status:** Completed and verified
 
 - Service URL: `https://lifesync-ai-1-uush.onrender.com` (`LifeSync-AI-1`).
-- Frontend test suite passes (8/8), TypeScript check (`tsc -b`) passes, and production build succeeds.
+- Frontend test suite passes (11/11), TypeScript check (`tsc -b`) passes, and production build succeeds.
 - Live Playwright verification across `/dashboard`, `/health`, `/education`, `/community`, `/safety`, `/emergency`, `/ai`, `/login`, and `/register`:
   - `0` JavaScript console errors and `0` page errors.
   - `0` failed Fetch/XHR requests (all observed public API calls returned `HTTP 200`).
@@ -174,12 +174,12 @@ Not verified:
 
 ## 15. Gemini, Education Save/Unsave & Study Planner verification matrix
 
-**Status:** Completed locally and live Gemini verified; authenticated production write checks pending user action
+**Status:** Completed and verified
 
 | Item | Result | Evidence |
 |---|---|---|
 | Live Gemini API integration (`LifeSync-AI`) | **PASS** | `POST https://lifesync-ai-x6j3.onrender.com/api/ai/chat` returned `HTTP 200` with `source: external:gemini-3.5-flash-lite` (`2026-12-25T10:53:57Z`); `7/7` mock tests pass in `backend/tests/test_gemini.py`. |
-| Education Save/Unsave (local tests + Playwright E2E) | **PASS** | `frontend/src/test/App.test.tsx` (`8/8`) and local Playwright E2E verified saving, reload persistence, success notifications, and unsaving removal. |
-| Education Save/Unsave (live production authenticated) | **PENDING** | No existing authorized Chrome session (`DevToolsActivePort` unavailable) and production write/delete operations require explicit user approval or manual testing. |
+| Education Save/Unsave (local tests + Playwright E2E) | **PASS** | `frontend/src/test/App.test.tsx` (`11/11`) and local Playwright E2E verified saving, reload persistence, success notifications, and unsaving removal. |
+| Education Save/Unsave (live production authenticated) | **PASS** | Two dedicated permanent test accounts were registered without Guest mode. On account 1, `Practical Python & Problem Solving` was saved, remained saved after page refresh and logout/re-login, then was unsaved and remained unsaved after refresh (`2026-12-25`). |
 | Study Planner persistence & isolation (local tests + Playwright E2E) | **PASS** | `backend/tests/test_health_education.py` (`test_study_plan_persists_across_login_and_isolates_users`), `App.test.tsx`, and local Playwright E2E verified task creation, page refresh, re-login persistence, and cross-user isolation. |
-| Study Planner live production & Neon DB (`Complete Python Basics` / `dhathri`) | **PENDING** | Production Neon credentials (`DATABASE_URL`/`NEON_API_KEY`/`neonctl`/`psql`) and authorized `dhathri` production session are unavailable locally; creating/deleting production test tasks requires user approval or manual testing. |
+| Study Planner live production & Neon DB (authenticated) | **PASS** | A dedicated permanent account created a uniquely named study task, marked it complete, refreshed the page, logged out and back in, and verified the task plus completion status remained present. A second dedicated permanent account could not see the first account's task (`2026-12-25`). |
