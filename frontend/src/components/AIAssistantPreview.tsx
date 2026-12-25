@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bot, Send, ArrowRight } from 'lucide-react'
 import { aiApi } from '@/services/api'
 import { formatAISource } from '@/utils/aiSource'
+import { MarkdownContent } from '@/components/MarkdownContent'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -84,8 +85,8 @@ export function AIAssistantPreview() {
         </form>
         {error && <p className="text-sm text-rose-600">{error}</p>}
         {reply && (
-          <div className="rounded-xl border border-border bg-background p-4 text-sm whitespace-pre-line">
-            {reply}
+          <div className="rounded-xl border border-border bg-background p-4 text-sm max-h-96 overflow-y-auto min-w-0">
+            <MarkdownContent content={reply} />
           </div>
         )}
       </CardContent>

@@ -4,6 +4,7 @@ import { ArrowRight, Bot, Send, Sparkles, Trash2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { aiApi } from '@/services/api'
 import { formatAISource } from '@/utils/aiSource'
+import { MarkdownContent } from '@/components/MarkdownContent'
 import type { SuggestedAction } from '@/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -192,13 +193,17 @@ export default function AIAssistantPage() {
                   className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl p-4 text-sm space-y-2 ${
+                    className={`max-w-[85%] min-w-0 rounded-2xl p-4 text-sm space-y-2 ${
                       msg.role === 'user'
                         ? 'bg-primary text-white'
                         : 'bg-background border border-border text-text'
                     }`}
                   >
-                    <p className="whitespace-pre-line">{msg.content}</p>
+                    {msg.role === 'assistant' ? (
+                      <MarkdownContent content={msg.content} />
+                    ) : (
+                      <p className="whitespace-pre-line break-words">{msg.content}</p>
+                    )}
                     {msg.disclaimer && (
                       <p className="text-[11px] opacity-80 border-t border-border pt-1.5">
                         {msg.disclaimer}

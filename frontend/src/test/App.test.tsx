@@ -540,4 +540,88 @@ describe('LifeSync AI Frontend', () => {
       expect(screen.getAllByText('OpenAI').length).toBeGreaterThanOrEqual(2)
     })
   })
+
+  it('renders Markdown safely with Python highlighting and blocks raw HTML/unsafe links in AI chat', async () => {
+    const markdownReply = [
+      '## Python Study Plan',
+      '',
+      'Follow **active recall** and *daily practice*:',
+      '',
+      '- Use `print()` to test outputs',
+      '- Review safe [Docs](https://docs.python.org/3/)',
+      '',
+      '1. Write a function',
+      '2. Run tests',
+      '',
+      '```python',
+      '# Greet learner',
+      'def greet(name):',
+      '    return f"Hello {name}"',
+      '```',
+      '',
+      '<script>window.__xss=true</script>',
+      '<img src=x onerror="alert(1)" />',
+      'Unsafe [Click me](javascript:alert(1))',
+    ].join('\n')
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/ai/prompts')) {
+        return new Response(JSON.stringify({ prompts: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/ai/chat')) {
+        return new Response(
+          JSON.stringify({
+            reply: markdownReply,
+            intent: 'education',
+            source: 'external:gemini-3.5-flash-lite',
+            confidence: 0.95,
+            suggested_actions: [{ label: 'Open Education Hub', route: '/education' }],
+            disclaimer: '',
+            session_id: 'main-assistant',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify([]), { status: 200 })
+    })
+
+    const { container } = renderWithProviders(<AIAssistantPage />, ['/ai'])
+    const input = screen.getByLabelText(/Message AI Assistant/i)
+    fireEvent.change(input, { target: { value: 'Teach me Python' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }))
+
+    const heading = await screen.findByRole('heading', { name: 'Python Study Plan' })
+    expect(heading).toBeInTheDocument()
+    expect(screen.getByText('active recall').tagName).toBe('STRONG')
+    expect(screen.getByText('daily practice').tagName).toBe('EM')
+    expect(screen.getByText('print()').tagName).toBe('CODE')
+
+    // Lists rendered properly
+    expect(container.querySelectorAll('ul li').length).toBe(2)
+    expect(container.querySelectorAll('ol li').length).toBe(2)
+
+    // Fenced Python code block rendered with syntax-highlighted spans
+    const codeBlock = container.querySelector('pre code.language-python')
+    expect(codeBlock).not.toBeNull()
+    expect(codeBlock?.textContent).toContain('def greet(name):')
+    expect(codeBlock?.querySelectorAll('span').length).toBeGreaterThanOrEqual(3)
+
+    // Safe link rendered; unsafe javascript: link blocked; raw HTML escaped
+    const safeLink = screen.getByRole('link', { name: 'Docs' })
+    expect(safeLink).toHaveAttribute('href', 'https://docs.python.org/3/')
+    expect(safeLink).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(screen.queryByRole('link', { name: 'Click me' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Click me/)).toBeInTheDocument()
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByText(/<script>window\.__xss=true<\/script>/)).toBeInTheDocument()
+
+    // Gemini badge and suggested action preserved
+    expect(screen.getAllByText('Gemini AI').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByRole('button', { name: /Open Education Hub/i })).toBeInTheDocument()
+  })
 })
