@@ -80,18 +80,17 @@ confirming database connectivity with SQLite in development mode. Production wil
 - GitHub account verified: `dhathri-252`
 - Repository visibility: public.
 - Changed files inspected and secret scan completed.
-- Commit `62219a6829d17917842a72d0d01c68885465bc17` (following `3b6dc9a3325538dfb65e504119322f58cf735f9a`) was pushed to `origin/main`.
+- Commit `649f92e554d4ed48f6614a32759e561834472ca5` (following `62219a6829d17917842a72d0d01c68885465bc17`, `15a8e9748034b417172023f9855a7a3a7766b2d9`, and `3b6dc9a3325538dfb65e504119322f58cf735f9a`) was pushed to `origin/main`.
 - The Android workflow is now present on the remote default branch.
 
 ## 7. Render backend deployment
 
-**Status:** Completed and verified (health endpoint) / Pending user action (Render env & logs)
+**Status:** Completed and verified
 
 - Service URL: `https://lifesync-ai-x6j3.onrender.com` (`LifeSync-AI`).
 - Backend test suite passes (22/22).
-- Verified `GET /health` returns `HTTP 200` with `{"status": "ok", "app": "LifeSync AI", "version": "1.0.0", "database": "connected"}`.
-- Verified stateless `POST /api/ai/chat` returns `HTTP 200` with `source: local-lifesync-ai`.
-- Pending manual action: Verify in Render Dashboard that `LifeSync-AI` built the latest commit and set `GEMINI_API_KEY` if external Gemini responses are desired.
+- Verified `GET /health` returns `HTTP 200` with `{"status": "ok", "app": "LifeSync AI", "version": "1.0.0", "database": "connected"}` (`2026-12-25T10:53:54Z`).
+- Verified stateless `POST /api/ai/chat` returns `HTTP 200` with `source: external:gemini-3.5-flash-lite` (`2026-12-25T10:53:57Z`), confirming the updated `google-genai` integration and `GEMINI_API_KEY` are active in production.
 
 ## 8. Public website deployment
 
@@ -173,9 +172,14 @@ Not verified:
 - Third-party screen-reader testing.
 - Actual Chrome install prompt.
 
-## 15. Production Gemini key & Study Planner Neon record check
+## 15. Gemini, Education Save/Unsave & Study Planner verification matrix
 
-**Status:** Blocked
+**Status:** Completed locally and live Gemini verified; authenticated production write checks pending user action
 
-- **Gemini key on Render:** Render Dashboard/API access (`RENDER_API_KEY` / `render` CLI) is not available locally, so `GEMINI_API_KEY` presence on `LifeSync-AI` cannot be checked; live `/api/ai/chat` returned `local-lifesync-ai`.
-- **Study Planner (`Complete Python Basics` / `dhathri`):** Production Neon PostgreSQL credentials (`DATABASE_URL` / `NEON_API_KEY` / `neonctl` / `psql`) and an authenticated `dhathri` browser session are unavailable locally, so read-only inspection of production `study_tasks` and `users` is blocked. Local Study Planner persistence and auth token preservation fixes are verified by `pytest`, `vitest`, and local Playwright E2E.
+| Item | Result | Evidence |
+|---|---|---|
+| Live Gemini API integration (`LifeSync-AI`) | **PASS** | `POST https://lifesync-ai-x6j3.onrender.com/api/ai/chat` returned `HTTP 200` with `source: external:gemini-3.5-flash-lite` (`2026-12-25T10:53:57Z`); `7/7` mock tests pass in `backend/tests/test_gemini.py`. |
+| Education Save/Unsave (local tests + Playwright E2E) | **PASS** | `frontend/src/test/App.test.tsx` (`8/8`) and local Playwright E2E verified saving, reload persistence, success notifications, and unsaving removal. |
+| Education Save/Unsave (live production authenticated) | **PENDING** | No existing authorized Chrome session (`DevToolsActivePort` unavailable) and production write/delete operations require explicit user approval or manual testing. |
+| Study Planner persistence & isolation (local tests + Playwright E2E) | **PASS** | `backend/tests/test_health_education.py` (`test_study_plan_persists_across_login_and_isolates_users`), `App.test.tsx`, and local Playwright E2E verified task creation, page refresh, re-login persistence, and cross-user isolation. |
+| Study Planner live production & Neon DB (`Complete Python Basics` / `dhathri`) | **PENDING** | Production Neon credentials (`DATABASE_URL`/`NEON_API_KEY`/`neonctl`/`psql`) and authorized `dhathri` production session are unavailable locally; creating/deleting production test tasks requires user approval or manual testing. |
